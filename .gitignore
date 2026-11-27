@@ -58,3 +58,12 @@ Dataset/
 
 # Mac
 .DS_Store
+
+# Professor's course materials (keep local only)
+ProjectDescription.pdf
+
+# Rendered outputs (render locally; add the final PDF on purpose when submitting)
+/final_report.pdf
+/proposal/*.pdf
+*.tex
+*.log

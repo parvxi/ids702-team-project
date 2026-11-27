@@ -1,0 +1,284 @@
+---
+title: "Cooling Demand, Housing Type, and Household Electricity Use in the United States"
+subtitle: "Shahad Hatim Baalkhashir, Sneha Malakar, and Luel Hagos Beyene"
+format:
+  pdf:
+    documentclass: article
+    papersize: letter
+    geometry:
+      - margin=1in
+    fontsize: 11pt
+    linestretch: 1.15
+    colorlinks: true
+    fig-pos: "H"
+    tbl-cap-location: top
+    include-in-header:
+      text: |
+        \usepackage{float}
+        \floatplacement{table}{H}
+bibliography: references/references.bib
+csl: references/apa.csl
+execute:
+  echo: FALSE
+  message: FALSE
+  warning: FALSE
+editor: visual
+---
+
+```{=html}
+<!--
+==========================================================================
+HOW TO USE THIS FILE (notes in these markers never appear in the PDF)
+- Write only in your own sections (see "Owner" notes) to avoid GitHub
+  conflicts. Always `git pull` before you start and push when you finish.
+- Use the prepared objects: `recs` (cleaned data) and `recs_design`
+  (survey design). Do not re-read or re-clean the data.
+- Never use raw variable names (e.g., TYPEHUQ, KWH) in text, tables, or
+  figures. Say "housing type", "annual electricity use (kWh)", etc.
+- Cite sources with [@key], where `key` is the entry name in
+  references/references.bib (e.g., [@eia2024recs]). The reference list is built
+  automatically at the end.
+- Label figures `fig-...` and tables `tbl-...` and refer to them in the
+  text as @fig-... / @tbl-... so they are numbered automatically.
+==========================================================================
+-->
+```
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+library(survey)
+```
+
+```{r}
+#| label: data
+#| include: false
+
+# Data: 2020 Residential Energy Consumption Survey (RECS), EIA, Version 7
+recs_raw <- read_csv("data/recs2020/recs2020_public_v7.csv", show_col_types = FALSE)
+
+recs <- recs_raw |>
+  mutate(
+    # Outcome: annual electricity use (kWh)
+    electricity_kwh = KWH,
+    # Main predictor: cooling degree days, in thousands
+    cdd_1000 = CDD65 / 1000,
+    # Interaction variable: housing type (4 groups, detached = reference)
+    housing_type = case_when(
+      TYPEHUQ == 2         ~ "Detached house",
+      TYPEHUQ == 3         ~ "Attached house",
+      TYPEHUQ %in% c(4, 5) ~ "Apartment",
+      TYPEHUQ == 1         ~ "Mobile home"
+    ) |> factor(levels = c("Detached house", "Attached house", "Apartment", "Mobile home")),
+    # Adjustment variables: other characteristics of the home and household
+    floor_area_1000sqft = TOTSQFT_EN / 1000,
+    household_size = NHSLDMEM,
+    income_group = cut(MONEYPY, breaks = c(0, 6, 10, 12, 14, 16),
+                       labels = c("Under $20k", "$20k to $39k", "$40k to $59k",
+                                  "$60k to $99k", "$100k or more")),
+    year_built = factor(YEARMADERANGE, levels = 1:9,
+                        labels = c("Before 1950", "1950s", "1960s", "1970s", "1980s",
+                                   "1990s", "2000s", "2010-2015", "2016-2020")),
+    heating_fuel = case_when(
+      FUELHEAT == 1 ~ "Natural gas",
+      FUELHEAT == 5 ~ "Electricity",
+      # Propane, fuel oil, wood or pellets, other fuel, or no space heating;
+      # any other code becomes NA and is caught by the missing-value check
+      FUELHEAT %in% c(2, 3, 7, 99, -2) ~ "Other or none"
+    ) |> factor(levels = c("Natural gas", "Electricity", "Other or none"))
+  ) |>
+  select(electricity_kwh, cdd_1000, housing_type, floor_area_1000sqft,
+         household_size, income_group, year_built, heating_fuel,
+         NWEIGHT, NWEIGHT1:NWEIGHT60)
+
+# Survey design: final weight + 60 jackknife replicate weights, set up as in
+# EIA's guide "Using the microdata file to compute estimates and relative
+# standard errors (RSEs)"
+recs_design <- svrepdesign(
+  data = recs,
+  weights = ~NWEIGHT,
+  repweights = select(recs, NWEIGHT1:NWEIGHT60),
+  type = "JK1",
+  combined.weights = TRUE,
+  scale = 59 / 60,
+  mse = TRUE
+)
+```
+
+```{r}
+#| label: model
+#| include: false
+
+# Owner: Person 2. Fit the survey-weighted model here, using `recs_design`.
+# Start with plain kWh; decide on any transformation from the residual plots
+# (professor's feedback), not from the outcome histogram.
+```
+
+# Data Science Memo
+
+**To:** <!-- Owner: team. Stakeholder: a state official who decides which homes residential efficiency programs prioritize. --> Director of Residential Energy Efficiency Programs, State Energy Office\
+**From:** Shahad Hatim Baalkhashir, Sneha Malakar, and Luel Hagos Beyene\
+**Date:** `r format(Sys.Date(), "%B %d, %Y")`\
+**Re:** How cooling demand and housing type relate to household electricity use
+
+## Executive Summary
+
+```{=html}
+<!--
+Owner: Person 3 (write last, once results are final).
+One or two paragraphs: the purpose of the analysis and the key results, in
+plain language for the stakeholder.
+-->
+```
+
+## Motivation
+
+<!-- Owner: Person 1 (Shahad). -->
+
+Air conditioning accounted for 19% of residential electricity consumption in 2020, making it the largest electricity end use in U.S. homes. Its use has grown as more Americans live in warmer climates and air conditioning has become more common in new homes [@eiaelectricityhomes]. Historical weather data also show an overall increase in cooling degree days, a measure of weather-related cooling demand, across the contiguous United States, particularly in recent decades [@epadegreedays]. Changes in summer electricity consumption per person tend to follow changes in cooling degree days [@eparesidential].
+
+Electricity consumption also varies across housing types [@eiaelectricityhomes]. Energy affordability is a particular concern for residents of manufactured (mobile) homes, who tend to spend a larger proportion of their income on household energy bills [@drehobl2020]. This raises an important question: does the relationship between cooling demand and electricity consumption differ depending on the type of home?
+
+State Energy Offices are responsible for planning and implementing energy programs that address their residents' needs [@doe2024sep]. Understanding how electricity consumption varies with cooling demand across housing types could help program directors decide which types of homes to prioritize for energy audits, which can identify whether improvements such as insulation or cooling-system upgrades are worthwhile. We examine whether the relationship between cooling degree days and annual household electricity consumption differs among detached houses, attached houses, apartments, and mobile homes, after accounting for other housing and household characteristics. The findings can serve as a national reference, with further state-specific analysis needed to inform local funding decisions.
+
+## Key Findings
+
+```{=html}
+<!--
+Owner: Person 3 (figures and text), with Person 2 (coefficient interpretations).
+Results first, with figures and tables. Interpret coefficients in the context
+of the problem. No diagnostics or technical details here.
+-->
+```
+
+## Methods
+
+```{=html}
+<!--
+Owner: Person 2.
+The methods at a high level: the type of model and what it is for.
+-->
+```
+
+## Recommendations and Limitations
+
+```{=html}
+<!--
+Owner: Person 3.
+Recommended next steps for the stakeholder, and the main limitations.
+-->
+```
+
+\newpage
+
+# Technical Appendix
+
+## Data
+
+<!-- Owner: Person 1 (Shahad). -->
+
+```{r}
+#| label: data-summary
+#| include: false
+
+# Numbers quoted in the Data section, computed from the data so they stay correct
+fmt <- function(x) format(round(x), big.mark = ",")
+pct <- function(x) sprintf("%.1f", x)
+
+n_households   <- nrow(recs)
+n_missing      <- sum(is.na(select(recs, electricity_kwh:heating_fuel)))
+stopifnot(n_missing == 0)   # the Data section states that no values are missing
+n_no_heating   <- sum(recs_raw$FUELHEAT == -2)
+min_income_n   <- min(table(recs$income_group))
+total_weight_m <- sum(recs$NWEIGHT) / 1e6
+avg_weight     <- mean(recs$NWEIGHT)
+
+housing_summary <- recs |>
+  count(housing_type, name = "n") |>
+  mutate(sample_pct   = 100 * n / sum(n),
+         weighted_pct = 100 * as.numeric(coef(svymean(~housing_type, recs_design))))
+
+apt_sample_pct   <- housing_summary$sample_pct[housing_summary$housing_type == "Apartment"]
+apt_weighted_pct <- housing_summary$weighted_pct[housing_summary$housing_type == "Apartment"]
+
+kwh_mean_unweighted <- mean(recs$electricity_kwh)
+kwh_mean_weighted   <- as.numeric(coef(svymean(~electricity_kwh, recs_design)))
+
+cdd_range <- range(recs_raw$CDD65)
+
+# Percent of households whose survey answer EIA imputed (imputation flag = 1)
+imputed_pct <- function(flag) 100 * mean(recs_raw[[flag]] == 1)
+imp_sqft   <- imputed_pct("ZSQFTEST")
+imp_fuel   <- imputed_pct("ZFUELHEAT")
+imp_income <- imputed_pct("ZMONEYPY")
+imp_size   <- imputed_pct("ZNHSLDMEM")
+imp_year   <- imputed_pct("ZYEARMADERANGE")
+stopifnot(all(recs_raw$ZTYPEHUQ == 0))   # the Data section states housing type was never imputed
+```
+
+We use the 2020 Residential Energy Consumption Survey (RECS), conducted by the U.S. Energy Information Administration (EIA). The survey collects information on household energy consumption, housing characteristics, and household demographics across the United States [@eia2024recs]. We use Version 7 of the public-use dataset, which contains `r fmt(n_households)` households selected to represent approximately 123.5 million U.S. primary residences. Our outcome variable is annual household electricity consumption in 2020, measured in kilowatt-hours (kWh). This includes electricity supplied by the grid and electricity generated by the household's own solar panels and consumed on-site [@eia2023ce].
+
+Our main predictor is cooling degree days, a measure of weather-related cooling demand. Daily cooling degree days are calculated as the difference between the daily mean temperature (the average of the day's high and low) and 65°F when the mean exceeds this threshold, and zero otherwise. Annual cooling degree days are the sum of these daily values [@eiadegreedays; @noaadegreedays]. RECS calculates annual cooling degree days using temperature data from nearby weather stations. In our sample, values range from `r fmt(cdd_range[1])` to `r fmt(cdd_range[2])` degree-days. We express cooling degree days in thousands of degree-days and energy-consuming floor area in thousands of square feet to make the regression coefficients easier to interpret.
+
+We grouped three categorical variables before modeling. First, we combined apartments in buildings with 2 to 4 units and those in buildings with 5 or more units because our research question focuses on differences across broad housing types. This gives us four categories: detached houses, attached houses (single-family houses attached to one or more other houses, such as row houses and townhomes), apartments, and mobile homes (@tbl-housing).
+
+Second, we reduced the original 16 household income brackets to five groups: under \$20,000; \$20,000 to \$39,999; \$40,000 to \$59,999; \$60,000 to \$99,999; and \$100,000 or more. This simplifies comparisons across income levels while retaining at least `r fmt(min_income_n)` households in each group.
+
+Third, we grouped the main space-heating fuel into natural gas, electricity, and other or none. We distinguish electricity from other fuels because electrically heated homes also use electricity for space heating. The remaining category combines other heating fuels and the `r fmt(n_no_heating)` households without space heating. We retained the original nine construction-year categories and included household size as an adjustment variable. Household size is recorded from 1 to 7, with households of seven or more members grouped together.
+
+After recoding the selected variables, we found no remaining missing values and retained all `r fmt(n_households)` households. However, not all values were originally observed. EIA imputes missing information before releasing the public-use dataset. For annual electricity consumption, complete billing records were available for 82.7% of sampled households, partial records for 3.6%, and no billing records for 13.7%. For households without billing records, EIA estimated annual consumption using energy end-use models [@eia2023ce].
+
+Among the survey responses used in our analysis, EIA imputed the respondent-reported square footage (used to calculate floor area) for `r pct(imp_sqft)`% of sampled households, heating fuel for `r pct(imp_fuel)`%, income for `r pct(imp_income)`%, household size for `r pct(imp_size)`%, and construction year for `r pct(imp_year)`%; housing type was never imputed [@eia2024recs]. We analyze the completed dataset as provided and do not separately account for uncertainty introduced by imputation.
+
+Each sampled household represents a different number of households in the U.S. population. RECS provides survey weights to account for these differences [@eia2023rse]. The weights sum to approximately `r round(total_weight_m, 1)` million households, with each sampled household representing an average of `r fmt(avg_weight)` households.
+
+Weighting matters for our analysis because the distribution of housing types in the sample differs from that of the U.S. population. Apartments account for `r pct(apt_sample_pct)`% of the sample but represent `r pct(apt_weighted_pct)`% of U.S. households after weighting (@tbl-housing). The weighted mean annual electricity consumption is `r fmt(kwh_mean_weighted)` kWh, compared with an unweighted mean of `r fmt(kwh_mean_unweighted)` kWh.
+
+```{r}
+#| label: tbl-housing
+#| tbl-cap: "Households by housing type in the RECS sample (number and percent) and as a weighted percent of U.S. households."
+housing_summary |>
+  mutate(housing_type = as.character(housing_type)) |>
+  bind_rows(tibble(housing_type = "Total", n = sum(housing_summary$n),
+                   sample_pct = 100, weighted_pct = 100)) |>
+  knitr::kable(
+    col.names = c("Housing type", "Sample (n)", "Sample (%)", "U.S. households, weighted (%)"),
+    digits = 1, format.args = list(big.mark = ","), align = "lrrr",
+    format = "latex", booktabs = TRUE   # keeps the table on one page
+  )
+```
+
+Following EIA's guidance, we use the final survey weights to estimate population quantities and the 60 jackknife replicate weights to estimate standard errors. We prepare the data with the tidyverse packages [@wickham2019tidyverse] and account for the survey design using the `survey` package in R [@eia2023rse; @lumley2004survey; @rcore2026].
+
+## Models
+
+```{=html}
+<!--
+Owner: Person 2.
+Model type and why it fits, assumptions, covariates (main variables and
+adjustment variables), the interaction, how the model was assessed and what changed
+as a result, and the full summary table (estimates, standard errors,
+confidence intervals, p-values).
+Note from Person 1: floor area partly reflects housing type (apartments tend
+to be smaller), so with floor area in the model, the housing-type coefficients
+compare homes of the same size. Describe them as adjusted differences, not as
+the total effect of housing type.
+-->
+```
+
+## Next Steps
+
+```{=html}
+<!--
+Owner: Person 3.
+Limitations we could not address and what we would do next.
+-->
+```
+
+\newpage
+
+# References {.unnumbered}
+
+::: {#refs}
+:::

@@ -130,7 +130,7 @@ kwh_breaks <- c(100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000)
 
 ```{r}
 #| label: recs-data
-recs <- read_csv("data/recs2020/recs2020_public_v7.csv", show_col_types = FALSE) |>
+recs <- read_csv("../data/recs2020/recs2020_public_v7.csv", show_col_types = FALSE) |>
   transmute(
     household_id        = DOEID,
     electricity_kwh     = KWH,
@@ -338,7 +338,7 @@ We will inspect counts across outcome, gender, education, and country categories
 ```{r}
 #| label: pew-data
 # Australia is excluded because it recorded age only in broad groups (see section 2)
-pew <- read_sav("data/pew2025/Pew Research Center Global Attitudes Spring 2025 Dataset.sav") |>
+pew <- read_sav("../data/pew2025/Pew Research Center Global Attitudes Spring 2025 Dataset.sav") |>
   mutate(country = as_factor(country)) |>
   filter(country != "Australia") |>
   transmute(
