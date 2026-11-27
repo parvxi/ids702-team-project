@@ -67,3 +67,4 @@ ProjectDescription.pdf
 /proposal/*.pdf
 *.tex
 *.log
+Claude outputs/
