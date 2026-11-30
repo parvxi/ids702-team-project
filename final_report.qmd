@@ -110,9 +110,93 @@ recs_design <- svrepdesign(
 #| label: model
 #| include: false
 
-# Owner: Person 2. Fit the survey-weighted model here, using `recs_design`.
-# Start with plain kWh; decide on any transformation from the residual plots
-# (professor's feedback), not from the outcome histogram.
+# Owner: Person 2 (Luel).
+
+# Step 1. Initial model on plain kWh. Following the proposal feedback, the
+# scale of the outcome is chosen from this model's residuals, not from the
+# outcome histogram.
+model_formula <- electricity_kwh ~ cdd_1000 * housing_type + floor_area_1000sqft +
+  household_size + income_group + year_built + heating_fuel
+fit_kwh <- svyglm(model_formula, design = recs_design)
+
+# Step 2. Final model on log kWh. The kWh residuals fan out (see Models section).
+fit <- svyglm(update(model_formula, log(electricity_kwh) ~ .), design = recs_design)
+
+# Residuals and fitted values of both models, for the diagnostic figure
+diagnostics <- bind_rows(
+  tibble(model = "Initial model: kWh",
+         fitted = fitted(fit_kwh), residual = residuals(fit_kwh, "response")),
+  tibble(model = "Final model: log kWh",
+         fitted = fitted(fit), residual = residuals(fit, "response"))
+) |>
+  mutate(model = fct_inorder(model))
+
+# Test of the interaction: are all three slope differences zero?
+interaction_test <- regTermTest(fit, ~cdd_1000:housing_type)
+
+# Collinearity: variance inflation factors for the model without the
+# interaction (an interaction is always correlated with its own components)
+vif_values <- car::vif(lm(update(model_formula, log(electricity_kwh) ~ . - cdd_1000:housing_type),
+                          data = recs, weights = NWEIGHT))
+max_vif <- max(vif_values[, "GVIF"])
+
+# Influential households
+max_cooks <- max(cooks.distance(fit))
+n_low_use <- sum(recs$electricity_kwh < 1000)
+
+# Small helpers for numbers quoted in the text
+one_dp  <- function(x) sprintf("%.1f", x)
+p_text  <- function(p) if (p < 0.001) "p < 0.001" else sprintf("p = %.3f", p)
+to_pct  <- function(b) 100 * (exp(b) - 1)   # log-scale coefficient to percent difference
+
+# Full coefficient table (log scale), with readable names
+term_names <- c(
+  "\\(Intercept\\)"       = "Intercept",
+  "cdd_1000:housing_type" = "Cooling degree days × ",
+  "cdd_1000"              = "Cooling degree days (1,000s)",
+  "housing_type"          = "Housing type: ",
+  "floor_area_1000sqft"   = "Floor area (1,000 sq ft)",
+  "household_size"        = "Household members",
+  "income_group"          = "Income: ",
+  "year_built"            = "Year built: ",
+  "heating_fuel"          = "Heating fuel: "
+)
+ci <- confint(fit)
+coef_table <- tibble(
+  term     = str_replace_all(names(coef(fit)), term_names),
+  estimate = coef(fit),
+  se       = SE(fit),
+  ci       = sprintf("%.3f, %.3f", ci[, 1], ci[, 2]),
+  p        = summary(fit)$coefficients[, "Pr(>|t|)"],
+  percent  = if_else(term == "Intercept", "", one_dp(to_pct(estimate)))
+) |>
+  mutate(p = if_else(p < 0.001, "<0.001", sprintf("%.3f", p)))
+
+# Cooling-degree-day slope for each housing type (detached slope + its
+# interaction term), as a percent change per 1,000 cooling degree days
+b <- coef(fit)
+slopes <- map_dfr(levels(recs$housing_type), function(h) {
+  w <- setNames(rep(0, length(b)), names(b))
+  w[names(b) %in% c("cdd_1000", paste0("cdd_1000:housing_type", h))] <- 1
+  est <- svycontrast(fit, w)
+  tibble(housing_type = h, estimate = as.numeric(coef(est)), se = as.numeric(SE(est)))
+}) |>
+  mutate(
+    t_crit   = qt(0.975, fit$df.residual),
+    pct      = to_pct(estimate),
+    pct_low  = to_pct(estimate - t_crit * se),
+    pct_high = to_pct(estimate + t_crit * se),
+    # typical (weighted median) annual use of each housing type, and the
+    # percent change applied to it
+    typical_kwh = svyby(~electricity_kwh, ~housing_type, recs_design, svyquantile,
+                        quantiles = 0.5, vartype = NULL)$electricity_kwh,
+    change_kwh  = round(typical_kwh * pct / 100, -1)
+  )
+slope_pct <- setNames(slopes$pct, slopes$housing_type)
+slope_kwh <- setNames(format(slopes$change_kwh, big.mark = ",", trim = TRUE), slopes$housing_type)
+
+cdd_median <- round(median(recs$cdd_1000) * 1000, -2)
+cdd_p95    <- round(quantile(recs$cdd_1000, 0.95) * 1000, -2)
 ```
 
 # Data Science Memo
@@ -152,14 +236,35 @@ of the problem. No diagnostics or technical details here.
 -->
 ```
 
+<!-- Owner: Person 2 (Luel). Coefficient interpretations; Person 3 adds figures and the remaining text around this. -->
+
+Electricity use rises with cooling demand in three of the four housing types (@tbl-slopes). Comparing homes with the same floor area, household size, income, age, and heating fuel, each additional 1,000 cooling degree days goes with about `r one_dp(slope_pct[["Detached house"]])`% more annual electricity use in detached houses, `r one_dp(slope_pct[["Attached house"]])`% more in attached houses, and `r one_dp(slope_pct[["Apartment"]])`% more in apartments. For a typical home of each type, that is roughly `r slope_kwh[["Detached house"]]`, `r slope_kwh[["Attached house"]]`, and `r slope_kwh[["Apartment"]]` kWh a year. Apartments therefore show the largest percent increase, but detached houses show the largest increase in kWh, because a typical detached house uses about twice as much electricity as a typical apartment.
+
+Mobile homes are different. Their electricity use is high in every climate, and it rises by only `r one_dp(slope_pct[["Mobile home"]])`% per 1,000 cooling degree days, an increase we cannot distinguish from zero. For scale, the median household in the survey had about `r format(cdd_median, big.mark = ",")` cooling degree days in 2020, and one in twenty had more than `r format(cdd_p95, big.mark = ",")`.
+
+```{r}
+#| label: tbl-slopes
+#| tbl-cap: "Estimated change in annual electricity use for each additional 1,000 cooling degree days, by housing type, with 95% confidence intervals (CI). Typical use is the median for U.S. homes of that type, and the last column applies the percent change to it."
+slopes |>
+  transmute(
+    housing_type,
+    pct = one_dp(pct),
+    ci  = sprintf("%.1f to %.1f", pct_low, pct_high),
+    typical_kwh = round(typical_kwh, -1),
+    change_kwh
+  ) |>
+  knitr::kable(
+    col.names = c("Housing type", "Change (%)", "95% CI (%)", "Typical use (kWh)", "Change (kWh)"),
+    format.args = list(big.mark = ","), align = "lrrrr",
+    format = "latex", booktabs = TRUE
+  )
+```
+
 ## Methods
 
-```{=html}
-<!--
-Owner: Person 2.
-The methods at a high level: the type of model and what it is for.
--->
-```
+<!-- Owner: Person 2 (Luel). -->
+
+We used a linear regression model for the logarithm of annual electricity use. The model compares households that differ in cooling degree days while holding constant floor area, household size, income, the age of the home, and the main heating fuel. It also lets the association with cooling degree days differ for each housing type, which is what allows us to compare the four types. Modeling the logarithm means results are expressed as percent differences, which described the data better than differences in kWh (see the Technical Appendix). The model uses the survey weights, so the results describe all U.S. households rather than only the homes that were sampled. The results are associations observed in 2020 and should not be read as cause and effect.
 
 ## Recommendations and Limitations
 
@@ -253,18 +358,55 @@ Following EIA's guidance, we use the final survey weights to estimate population
 
 ## Models
 
-```{=html}
-<!--
-Owner: Person 2.
-Model type and why it fits, assumptions, covariates (main variables and
-adjustment variables), the interaction, how the model was assessed and what changed
-as a result, and the full summary table (estimates, standard errors,
-confidence intervals, p-values).
-Note from Person 1: floor area partly reflects housing type (apartments tend
-to be smaller), so with floor area in the model, the housing-type coefficients
-compare homes of the same size. Describe them as adjusted differences, not as
-the total effect of housing type.
--->
+<!-- Owner: Person 2 (Luel). -->
+
+**Model.** Annual electricity use is a continuous outcome, so we use multiple linear regression. The final model is
+
+$$
+\log(Y_i)=\beta_0+\beta_1 C_i+
+\sum_{h=1}^{3}\alpha_h H_{ih}+
+\sum_{h=1}^{3}\delta_h(C_iH_{ih})+
+\boldsymbol{\gamma}^{T}\mathbf{Z}_i+\epsilon_i,
+$$
+
+where $Y_i$ is the annual electricity use of household $i$ in kWh, $C_i$ is cooling degree days in thousands, and $H_{ih}$ indicates an attached house, an apartment, or a mobile home, with detached houses as the reference group. $\mathbf{Z}_i$ contains the adjustment variables: floor area, household size, income group, construction-year category, and heating fuel. These characteristics differ across housing types or climates and also affect electricity use, so leaving them out could confound the comparison. $\beta_1$ is the cooling-degree-day slope for detached houses, $\alpha_h$ are housing-type differences at zero cooling degree days, and $\delta_h$ are the interaction terms: how much the slope for housing type $h$ differs from the slope for detached houses. The interaction terms answer our research question directly.
+
+We fit the model with the `survey` package. Coefficients are estimated using the final survey weights, and standard errors come from the 60 jackknife replicate weights, so inference does not treat the households as a simple random sample. Tests and confidence intervals use a t distribution with `r fit$df.residual` degrees of freedom, which reflects the 60 replicate weights and the `r length(coef(fit))` coefficients.
+
+**Assumptions and assessment.** The model assumes that the outcome is linear in the predictors, that residuals have roughly constant spread and are approximately normal, that the predictors are not severely collinear, and that no single household drives the estimates. Following feedback on our proposal, we first fit the model to electricity use in kWh and chose the scale of the outcome from its residuals, not from the distribution of the outcome. The residuals of that model fan out as the fitted values increase and are strongly right-skewed (@fig-diagnostics, left). After a log transformation the spread is even across the fitted values (@fig-diagnostics, right), so the final model uses log electricity use. A normal quantile plot of the final residuals follows the reference line except for a left tail from a small number of households with very low use (`r n_low_use` households used less than 1,000 kWh). With `r fmt(n_households)` households this has little effect on the estimates. Residuals plotted against cooling degree days within each housing type showed no strong curvature.
+
+```{r}
+#| label: fig-diagnostics
+#| fig-cap: "Residuals against fitted values for the initial model of electricity use in kWh (left) and the final model of log electricity use (right). Each point is one household."
+#| fig-width: 6.5
+#| fig-height: 2.5
+#| dev: png
+#| dpi: 300
+ggplot(diagnostics, aes(fitted, residual)) +
+  geom_point(alpha = 0.1, size = 0.3) +
+  geom_hline(yintercept = 0, colour = "red") +
+  facet_wrap(~model, scales = "free") +
+  scale_x_continuous(labels = scales::comma) +
+  scale_y_continuous(labels = scales::comma) +
+  labs(x = "Fitted value", y = "Residual") +
+  theme_minimal(base_size = 9)
+```
+
+We checked collinearity with generalized variance inflation factors, computed for the model without the interaction because an interaction is always correlated with its own components. All were below 2 (largest `r sprintf("%.2f", max_vif)`). The largest Cook's distance was `r sprintf("%.3f", max_cooks)`, far below the usual threshold of 0.5, so no household has undue influence and none were removed.
+
+**Results.** A joint Wald test of the three interaction terms gives F(`r interaction_test$df`, `r interaction_test$ddf`) = `r one_dp(interaction_test$Ftest)`, `r p_text(interaction_test$p)`, so the cooling-degree-day slope differs across housing types and we keep the interaction. @tbl-model gives the full model. Because the outcome is logged, 100 × (exp(estimate) − 1) is a percent difference, shown in the last column. Each additional 1,000 cooling degree days goes with `r one_dp(slope_pct[["Detached house"]])`% more electricity use in detached houses. Compared with that slope, the slope is steeper for apartments and much flatter for mobile homes, and we find no evidence of a difference for attached houses.
+
+The housing-type coefficients compare homes at zero cooling degree days that have the same floor area and other characteristics. For example, an apartment uses about `r one_dp(-to_pct(b[["housing_typeApartment"]]))`% less electricity than a detached house of the same size. Floor area partly reflects housing type, because apartments tend to be smaller, so these are adjusted differences and not the total difference between housing types. Among the adjustment variables, homes heated with electricity use about `r one_dp(to_pct(b[["heating_fuelElectricity"]]))`% more electricity than homes heated with natural gas.
+
+```{r}
+#| label: tbl-model
+#| tbl-cap: "Survey-weighted linear regression of log annual electricity use (kWh). Reference groups are detached houses, the lowest income group, homes built before 1950, and natural gas heating. SE is the standard error and CI the confidence interval."
+coef_table |>
+  knitr::kable(
+    col.names = c("Term", "Estimate", "SE", "95% CI", "p-value", "Difference (%)"),
+    digits = 3, align = "lrrrrr",
+    format = "latex", booktabs = TRUE, linesep = ""   # no gap every five rows
+  )
 ```
 
 ## Next Steps

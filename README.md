@@ -35,7 +35,7 @@ ids702-team-project/
 1. Install [R](https://cran.r-project.org/) and [Quarto](https://quarto.org/).
 2. Install the R packages used by the final report:
    ```r
-   install.packages(c("tidyverse", "survey"))
+   install.packages(c("tidyverse", "survey", "car"))
    ```
    The proposal also uses `haven`, `gtsummary`, `gt`, `patchwork`, and `scales`.
 3. Open `final_report.qmd` in RStudio and click **Render**.
