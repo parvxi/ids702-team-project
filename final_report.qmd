@@ -112,9 +112,8 @@ recs_design <- svrepdesign(
 
 # Owner: Person 2 (Luel).
 
-# Step 1. Initial model on plain kWh. Following the proposal feedback, the
-# scale of the outcome is chosen from this model's residuals, not from the
-# outcome histogram.
+# Step 1. Initial model on plain kWh. The scale of the outcome is chosen from
+# this model's residuals, not from the outcome histogram.
 model_formula <- electricity_kwh ~ cdd_1000 * housing_type + floor_area_1000sqft +
   household_size + income_group + year_built + heating_fuel
 fit_kwh <- svyglm(model_formula, design = recs_design)
@@ -376,7 +375,7 @@ $\beta_1$ is the cooling-degree-day slope for detached houses. $\beta_2$ to $\be
 
 We fit the model with the `survey` package. Coefficients are estimated using the final survey weights, and standard errors come from the 60 jackknife replicate weights, so inference does not treat the households as a simple random sample. Tests and confidence intervals use a t distribution with `r fit$df.residual` degrees of freedom, which reflects the 60 replicate weights and the `r length(coef(fit))` coefficients.
 
-**Assumptions and assessment.** The model assumes linearity, independence of errors, normality of errors, and equal variance of errors. Independence is addressed through the survey design. We also check for multicollinearity and influential points. Following feedback on our proposal, we first fit the model to electricity use in kWh and chose the scale of the outcome from its residuals, not from the distribution of the outcome. The residuals of that model fan out as the fitted values increase and are strongly right-skewed (@fig-diagnostics, left). After a log transformation the spread is even across the fitted values (@fig-diagnostics, right), so the final model uses log electricity use. A normal quantile plot of the final residuals follows the reference line except for a left tail from a small number of households with very low use (`r n_low_use` households used less than 1,000 kWh). With `r fmt(n_households)` households this has little effect on the estimates. Residuals plotted against cooling degree days within each housing type showed no strong curvature.
+**Assumptions and assessment.** The model assumes linearity, independence of errors, normality of errors, and equal variance of errors. Independence is addressed through the survey design. We also check for multicollinearity and influential points. We first fit the model to electricity use in kWh and chose the scale of the outcome from its residuals, not from the distribution of the outcome. The residuals of that model fan out as the fitted values increase and are strongly right-skewed (@fig-diagnostics, left). After a log transformation the spread is even across the fitted values (@fig-diagnostics, right), so the final model uses log electricity use. A normal quantile plot of the final residuals follows the reference line except for a left tail from a small number of households with very low use (`r n_low_use` households used less than 1,000 kWh). With `r fmt(n_households)` households this has little effect on the estimates. Residuals plotted against cooling degree days within each housing type showed no strong curvature.
 
 ```{r}
 #| label: fig-diagnostics
