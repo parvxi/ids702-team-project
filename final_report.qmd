@@ -8,9 +8,8 @@ format:
     geometry:
       - margin=1in
     fontsize: 11pt
-    linestretch: 1.15
     colorlinks: true
-    fig-pos: "H"
+    fig-pos: "tbp"
     tbl-cap-location: top
     include-in-header:
       text: |
@@ -202,8 +201,10 @@ cdd_p95    <- round(quantile(recs$cdd_1000, 0.95) * 1000, -2)
 
 **To:** <!-- Owner: team. Stakeholder: a state official who decides which homes residential efficiency programs prioritize. --> Director of Residential Energy Efficiency Programs, State Energy Office\
 **From:** Shahad Hatim Baalkhashir, Sneha Malakar, and Luel Hagos Beyene\
-**Date:** `r format(Sys.Date(), "%B %d, %Y")`\
+**Date:** `r format(Sys.Date(), "%B %e, %Y")`\
 **Re:** How cooling demand and housing type relate to household electricity use
+
+*Stakeholder: The Director of Residential Energy Efficiency Programs at a State Energy Office decides which homes the state's efficiency programs prioritize for energy audits and upgrades. The director is familiar with energy policy and program design but not with statistical modeling, so this memo focuses on what the results mean for those decisions.*
 
 ## Executive Summary
 
@@ -245,13 +246,14 @@ Electricity use rises with cooling demand in three of the four housing types (@t
 
 Mobile homes are different. Their electricity use is high in every climate, and it rises by only `r one_dp(slope_pct[["Mobile home"]])`% per 1,000 cooling degree days, an increase we cannot distinguish from zero. For scale, the median household in the survey had about `r format(cdd_median, big.mark = ",")` cooling degree days in 2020, and one in twenty had more than `r format(cdd_p95, big.mark = ",")`.
 
-@fig-predicted shows this pattern for a typical home of each type. Apartments use the least electricity at every level of cooling demand. Mobile homes stand out: their line is nearly flat, and in the coolest climates a typical mobile home uses more electricity than a typical detached house, despite being much smaller. This suggests their high use is driven by factors other than cooling demand.
+@fig-predicted shows this pattern for a typical home of each type. Apartments use the least electricity at every level of cooling demand. Mobile homes stand out: their line is nearly flat, and in the coolest climates a typical mobile home uses about as much electricity as a typical detached house, despite being much smaller. This suggests their high use is driven by factors other than cooling demand.
 
 ```{r}
 #| label: fig-predicted
+#| fig-pos: "!tb"
 #| fig-cap: "Predicted annual electricity use for a typical home of each housing type (median floor area and household size for that type; most common income, year built, and heating fuel), with 95% confidence intervals."
 #| fig-width: 6.5
-#| fig-height: 3.2
+#| fig-height: 2.8
 
 # 1. Typical size of each housing type (survey-weighted medians)
 typical_size <- svyby(~floor_area_1000sqft + household_size, ~housing_type,
@@ -293,7 +295,7 @@ ggplot(grid, aes(x = cdd_1000 * 1000, y = kwh, colour = housing_type, fill = hou
   scale_x_continuous(labels = scales::comma) +
   scale_y_continuous(labels = scales::comma) +
   labs(x = "Cooling degree days in 2020",
-       y = "Predicted annual electricity use (kWh)",
+       y = "Predicted annual\nelectricity use (kWh)",
        colour = "Housing type", fill = "Housing type") +
   theme_minimal(base_size = 9) +
   theme(legend.position = "bottom")
@@ -392,19 +394,11 @@ We use the 2020 Residential Energy Consumption Survey (RECS), conducted by the U
 
 Our main predictor is cooling degree days, a measure of weather-related cooling demand. Daily cooling degree days are calculated as the difference between the daily mean temperature (the average of the day's high and low) and 65°F when the mean exceeds this threshold, and zero otherwise. Annual cooling degree days are the sum of these daily values [@eiadegreedays; @noaadegreedays]. RECS calculates annual cooling degree days using temperature data from nearby weather stations. In our sample, values range from `r fmt(cdd_range[1])` to `r fmt(cdd_range[2])` degree-days. We express cooling degree days in thousands of degree-days and energy-consuming floor area in thousands of square feet to make the regression coefficients easier to interpret.
 
-We grouped three categorical variables before modeling. First, we combined apartments in buildings with 2 to 4 units and those in buildings with 5 or more units because our research question focuses on differences across broad housing types. This gives us four categories: detached houses, attached houses (single-family houses attached to one or more other houses, such as row houses and townhomes), apartments, and mobile homes (@tbl-housing).
+We grouped three categorical variables before modeling. First, we combined apartments in buildings with 2 to 4 units and those in buildings with 5 or more units because our research question focuses on differences across broad housing types. This gives us four categories: detached houses, attached houses (single-family houses attached to one or more other houses, such as row houses and townhomes), apartments, and mobile homes (@tbl-housing). Second, we reduced the original 16 household income brackets to five groups: under \$20,000; \$20,000 to \$39,999; \$40,000 to \$59,999; \$60,000 to \$99,999; and \$100,000 or more. This simplifies comparisons across income levels while retaining at least `r fmt(min_income_n)` households in each group. Third, we grouped the main space-heating fuel into natural gas, electricity, and other or none. We distinguish electricity from other fuels because electrically heated homes also use electricity for space heating. The remaining category combines other heating fuels and the `r fmt(n_no_heating)` households without space heating. We retained the original nine construction-year categories and included household size as an adjustment variable. Household size is recorded from 1 to 7, with households of seven or more members grouped together.
 
-Second, we reduced the original 16 household income brackets to five groups: under \$20,000; \$20,000 to \$39,999; \$40,000 to \$59,999; \$60,000 to \$99,999; and \$100,000 or more. This simplifies comparisons across income levels while retaining at least `r fmt(min_income_n)` households in each group.
+After recoding the selected variables, we found no remaining missing values and retained all `r fmt(n_households)` households. However, not all values were originally observed. EIA imputes missing information before releasing the public-use dataset. For annual electricity consumption, complete billing records were available for 82.7% of sampled households, partial records for 3.6%, and no billing records for 13.7%. For households without billing records, EIA estimated annual consumption using energy end-use models [@eia2023ce]. Among the survey responses used in our analysis, EIA imputed the respondent-reported square footage (used to calculate floor area) for `r pct(imp_sqft)`% of sampled households, heating fuel for `r pct(imp_fuel)`%, income for `r pct(imp_income)`%, household size for `r pct(imp_size)`%, and construction year for `r pct(imp_year)`%; housing type was never imputed [@eia2024recs]. We analyze the completed dataset as provided and do not separately account for uncertainty introduced by imputation.
 
-Third, we grouped the main space-heating fuel into natural gas, electricity, and other or none. We distinguish electricity from other fuels because electrically heated homes also use electricity for space heating. The remaining category combines other heating fuels and the `r fmt(n_no_heating)` households without space heating. We retained the original nine construction-year categories and included household size as an adjustment variable. Household size is recorded from 1 to 7, with households of seven or more members grouped together.
-
-After recoding the selected variables, we found no remaining missing values and retained all `r fmt(n_households)` households. However, not all values were originally observed. EIA imputes missing information before releasing the public-use dataset. For annual electricity consumption, complete billing records were available for 82.7% of sampled households, partial records for 3.6%, and no billing records for 13.7%. For households without billing records, EIA estimated annual consumption using energy end-use models [@eia2023ce].
-
-Among the survey responses used in our analysis, EIA imputed the respondent-reported square footage (used to calculate floor area) for `r pct(imp_sqft)`% of sampled households, heating fuel for `r pct(imp_fuel)`%, income for `r pct(imp_income)`%, household size for `r pct(imp_size)`%, and construction year for `r pct(imp_year)`%; housing type was never imputed [@eia2024recs]. We analyze the completed dataset as provided and do not separately account for uncertainty introduced by imputation.
-
-Each sampled household represents a different number of households in the U.S. population. RECS provides survey weights to account for these differences [@eia2023rse]. The weights sum to approximately `r round(total_weight_m, 1)` million households, with each sampled household representing an average of `r fmt(avg_weight)` households.
-
-Weighting matters for our analysis because the distribution of housing types in the sample differs from that of the U.S. population. Apartments account for `r pct(apt_sample_pct)`% of the sample but represent `r pct(apt_weighted_pct)`% of U.S. households after weighting (@tbl-housing). The weighted mean annual electricity consumption is `r fmt(kwh_mean_weighted)` kWh, compared with an unweighted mean of `r fmt(kwh_mean_unweighted)` kWh.
+Each sampled household represents a different number of households in the U.S. population. RECS provides survey weights to account for these differences [@eia2023rse]. The weights sum to approximately `r round(total_weight_m, 1)` million households, with each sampled household representing an average of `r fmt(avg_weight)` households. Weighting matters for our analysis because the distribution of housing types in the sample differs from that of the U.S. population. Apartments account for `r pct(apt_sample_pct)`% of the sample but represent `r pct(apt_weighted_pct)`% of U.S. households after weighting (@tbl-housing). The weighted mean annual electricity consumption is `r fmt(kwh_mean_weighted)` kWh, compared with an unweighted mean of `r fmt(kwh_mean_unweighted)` kWh.
 
 ```{r}
 #| label: tbl-housing
@@ -446,7 +440,7 @@ We fit the model with the `survey` package. Coefficients are estimated using the
 #| label: fig-diagnostics
 #| fig-cap: "Residuals against fitted values for the initial model of electricity use in kWh (left) and the final model of log electricity use (right). Each point is one household."
 #| fig-width: 6.5
-#| fig-height: 2.5
+#| fig-height: 2.0
 #| dev: png
 #| dpi: 300
 ggplot(diagnostics, aes(fitted, residual)) +
@@ -473,7 +467,8 @@ coef_table |>
     col.names = c("Term", "Estimate", "SE", "95% CI", "p-value", "Difference (%)"),
     digits = 3, align = "lrrrrr",
     format = "latex", booktabs = TRUE, linesep = ""   # no gap every five rows
-  )
+  ) |>
+  (\(tab) knitr::asis_output(paste0("\\small\n", tab)))()   # slightly smaller font so the appendix fits the page limit
 ```
 
 ## Next Steps
