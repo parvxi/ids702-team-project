@@ -215,6 +215,10 @@ plain language for the stakeholder.
 -->
 ```
 
+Air conditioning is the largest use of electricity in U.S. homes. Using the 2020 Residential Energy Consumption Survey, we examined whether electricity use rises with cooling demand and whether this differs by housing type, after accounting for home size, household size, income, home age, and heating fuel.
+
+Each additional 1,000 cooling degree days goes with about `r one_dp(slope_pct[["Detached house"]])`% more electricity use in detached houses, the largest increase in kWh, and `r one_dp(slope_pct[["Apartment"]])`% more in apartments, the largest increase in percent. Mobile homes use a lot of electricity in every climate, and their use barely changes with cooling demand. We recommend prioritizing mobile homes for energy audits in all climates and detached houses for cooling upgrades in hotter regions, and repeating this analysis with state-level data.
+
 ## Motivation
 
 <!-- Owner: Person 1 (Shahad). -->
@@ -240,6 +244,60 @@ of the problem. No diagnostics or technical details here.
 Electricity use rises with cooling demand in three of the four housing types (@tbl-slopes). Comparing homes with the same floor area, household size, income, age, and heating fuel, each additional 1,000 cooling degree days goes with about `r one_dp(slope_pct[["Detached house"]])`% more annual electricity use in detached houses, `r one_dp(slope_pct[["Attached house"]])`% more in attached houses, and `r one_dp(slope_pct[["Apartment"]])`% more in apartments. For a typical home of each type, that is roughly `r slope_kwh[["Detached house"]]`, `r slope_kwh[["Attached house"]]`, and `r slope_kwh[["Apartment"]]` kWh a year. Apartments therefore show the largest percent increase, but detached houses show the largest increase in kWh, because a typical detached house uses about twice as much electricity as a typical apartment.
 
 Mobile homes are different. Their electricity use is high in every climate, and it rises by only `r one_dp(slope_pct[["Mobile home"]])`% per 1,000 cooling degree days, an increase we cannot distinguish from zero. For scale, the median household in the survey had about `r format(cdd_median, big.mark = ",")` cooling degree days in 2020, and one in twenty had more than `r format(cdd_p95, big.mark = ",")`.
+
+@fig-predicted shows this pattern for a typical home of each type. Apartments use the least electricity at every level of cooling demand. Mobile homes stand out: their line is nearly flat, and in the coolest climates a typical mobile home uses more electricity than a typical detached house, despite being much smaller. This suggests their high use is driven by factors other than cooling demand.
+
+```{r}
+#| label: fig-predicted
+#| fig-cap: "Predicted annual electricity use for a typical home of each housing type (median floor area and household size for that type; most common income, year built, and heating fuel), with 95% confidence intervals."
+#| fig-width: 6.5
+#| fig-height: 3.2
+
+# 1. Typical size of each housing type (survey-weighted medians)
+typical_size <- svyby(~floor_area_1000sqft + household_size, ~housing_type,
+                      recs_design, svyquantile, quantiles = 0.5, vartype = NULL)
+
+# 2. Most common category (survey-weighted)
+most_common <- function(var) {
+  names(which.max(svytable(as.formula(paste0("~", var)), recs_design)))
+}
+
+# 3. Prediction grid: 4 housing types x 50 CDD values (0 to 95th percentile)
+grid <- expand_grid(
+  housing_type = factor(levels(recs$housing_type), levels = levels(recs$housing_type)),
+  cdd_1000 = seq(0, quantile(recs$cdd_1000, 0.95), length.out = 50)
+) |>
+  left_join(typical_size, by = "housing_type") |>
+  mutate(
+    income_group = factor(most_common("income_group"), levels = levels(recs$income_group)),
+    year_built   = factor(most_common("year_built"),   levels = levels(recs$year_built)),
+    heating_fuel = factor(most_common("heating_fuel"), levels = levels(recs$heating_fuel))
+  )
+
+# 4. Predict log kWh, then convert back to kWh
+pred   <- predict(fit, newdata = grid)
+t_crit <- qt(0.975, fit$df.residual)
+grid <- grid |>
+  mutate(
+    log_pred = as.numeric(coef(pred)),
+    log_se   = as.numeric(SE(pred)),
+    kwh      = exp(log_pred),
+    kwh_low  = exp(log_pred - t_crit * log_se),
+    kwh_high = exp(log_pred + t_crit * log_se)
+  )
+
+# 5. Plot
+ggplot(grid, aes(x = cdd_1000 * 1000, y = kwh, colour = housing_type, fill = housing_type)) +
+  geom_ribbon(aes(ymin = kwh_low, ymax = kwh_high), alpha = 0.15, colour = NA) +
+  geom_line(linewidth = 0.8) +
+  scale_x_continuous(labels = scales::comma) +
+  scale_y_continuous(labels = scales::comma) +
+  labs(x = "Cooling degree days in 2020",
+       y = "Predicted annual electricity use (kWh)",
+       colour = "Housing type", fill = "Housing type") +
+  theme_minimal(base_size = 9) +
+  theme(legend.position = "bottom")
+```
 
 ```{r}
 #| label: tbl-slopes
@@ -273,6 +331,15 @@ Owner: Person 3.
 Recommended next steps for the stakeholder, and the main limitations.
 -->
 ```
+
+We recommend that the State Energy Office:
+
+- **Prioritize mobile homes for energy audits in every climate.** Their use is high regardless of cooling demand, and their residents spend a larger share of income on energy [@drehobl2020], so year-round improvements such as insulation would matter most to them.
+- **Prioritize detached houses for cooling upgrades in hotter regions,** where they show the largest increase in kWh.
+- **Include apartments in cooling programs in hot regions.** Their use rises by the largest percentage, and working with building owners can reach many units at once.
+- **Repeat this analysis with state-level data** before making funding decisions.
+
+These results are associations from 2020, a pandemic year when many people spent more time at home, and they do not account for thermostat habits or air conditioner efficiency (see the Technical Appendix).
 
 \newpage
 
@@ -361,13 +428,11 @@ Following EIA's guidance, we use the final survey weights to estimate population
 
 **Model.** Annual electricity use is a continuous outcome, so we use multiple linear regression. The final model is
 
-$$
-\begin{aligned}
+$$\begin{aligned}
 \log(\text{kWh}_i) = \; & \beta_0 + \beta_1 \text{CDD}_i + \beta_2 \text{Attached}_i + \beta_3 \text{Apartment}_i + \beta_4 \text{Mobile}_i \\
 & + \beta_5 (\text{CDD}_i \times \text{Attached}_i) + \beta_6 (\text{CDD}_i \times \text{Apartment}_i) + \beta_7 (\text{CDD}_i \times \text{Mobile}_i) \\
 & + \beta_8 x_{i8} + \dots + \beta_{23} x_{i,23} + \epsilon_i, \quad \epsilon_i \sim N(0, \sigma^2),
-\end{aligned}
-$$
+\end{aligned}$$
 
 where $\text{kWh}_i$ is the annual electricity use of household $i$ and $\text{CDD}_i$ is cooling degree days in thousands. $\text{Attached}_i$, $\text{Apartment}_i$, and $\text{Mobile}_i$ are dummy variables equal to 1 for that housing type and 0 otherwise, with detached houses as the reference level. The terms $x_{i8}$ to $x_{i,23}$ are the adjustment variables: floor area, household size, and dummy variables for income group, construction-year category, and heating fuel. These characteristics differ across housing types or climates and also affect electricity use, so leaving them out could confound the comparison.
 
@@ -419,6 +484,10 @@ Owner: Person 3.
 Limitations we could not address and what we would do next.
 -->
 ```
+
+Our analysis has four main limitations. First, 2020 was the first year of the COVID-19 pandemic, when many people worked and studied from home, so the associations may differ in a typical year. Second, electricity use is partly estimated: EIA modeled use for the 13.7% of households without billing records [@eia2023ce], and some adjustment variables were imputed, so our standard errors do not reflect this extra uncertainty. Third, we could not measure thermostat settings, air conditioner use, or equipment and insulation efficiency, which may explain part of the differences between housing types, especially for mobile homes. Fourth, the results are associations, not causal effects, because households in hotter climates may differ in ways we did not measure.
+
+As next steps, we would refit the model on the 2024 RECS once EIA releases its electricity data, expected in spring 2027 [@eia2024status], add variables on air conditioning equipment, model EIA's estimate of electricity used for cooling, and repeat the analysis by state.
 
 \newpage
 
