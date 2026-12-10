@@ -218,7 +218,7 @@ plain language for the stakeholder.
 
 Air conditioning is the largest use of electricity in U.S. homes. Using the 2020 Residential Energy Consumption Survey, we examined whether electricity use rises with cooling demand and whether this differs by housing type, after accounting for home size, household size, income, home age, and heating fuel.
 
-Each additional 1,000 cooling degree days goes with about `r one_dp(slope_pct[["Detached house"]])`% more electricity use in detached houses, the largest increase in kWh, and `r one_dp(slope_pct[["Apartment"]])`% more in apartments, the largest increase in percent. Mobile homes use a lot of electricity in every climate, and their use barely changes with cooling demand. We recommend prioritizing mobile homes for energy audits in all climates and detached houses for cooling upgrades in hotter regions, and repeating this analysis with state-level data.
+Each additional 1,000 cooling degree days goes with about `r one_dp(slope_pct[["Detached house"]])`% more electricity use in detached houses, the largest increase in kWh, and `r one_dp(slope_pct[["Apartment"]])`% more in apartments, the largest increase in percent. Mobile homes use a lot of electricity regardless of cooling need, and their use barely changes with cooling demand. We recommend prioritizing mobile homes for energy audits regardless of cooling need and detached houses for efficient cooling in hotter regions, and repeating this analysis with state-level data.
 
 ## Motivation
 
@@ -244,7 +244,9 @@ of the problem. No diagnostics or technical details here.
 
 Electricity use rises with cooling demand in three of the four housing types (@tbl-slopes). Comparing homes with the same floor area, household size, income, age, and heating fuel, each additional 1,000 cooling degree days goes with about `r one_dp(slope_pct[["Detached house"]])`% more annual electricity use in detached houses, `r one_dp(slope_pct[["Attached house"]])`% more in attached houses, and `r one_dp(slope_pct[["Apartment"]])`% more in apartments. For a typical home of each type, that is roughly `r slope_kwh[["Detached house"]]`, `r slope_kwh[["Attached house"]]`, and `r slope_kwh[["Apartment"]]` kWh a year. Apartments therefore show the largest percent increase, but detached houses show the largest increase in kWh, because a typical detached house uses about twice as much electricity as a typical apartment.
 
-Mobile homes are different. Their electricity use is high in every climate, and it rises by only `r one_dp(slope_pct[["Mobile home"]])`% per 1,000 cooling degree days, an increase we cannot distinguish from zero. For scale, the median household in the survey had about `r format(cdd_median, big.mark = ",")` cooling degree days in 2020, and one in twenty had more than `r format(cdd_p95, big.mark = ",")`.
+For scale, the median household in the survey had about `r format(cdd_median, big.mark = ",")` cooling degree days in 2020, and one in twenty had more than `r format(cdd_p95, big.mark = ",")`.
+
+Mobile homes are different. Their electricity use is high regardless of cooling need, and it rises by only `r one_dp(slope_pct[["Mobile home"]])`% per 1,000 cooling degree days, an increase we cannot statistically distinguish from zero.
 
 @fig-predicted shows this pattern for a typical home of each type. Apartments use the least electricity at every level of cooling demand. Mobile homes stand out: their line is nearly flat, and in the coolest climates a typical mobile home uses about as much electricity as a typical detached house, despite being much smaller. This suggests their high use is driven by factors other than cooling demand.
 
@@ -337,7 +339,7 @@ Recommended next steps for the stakeholder, and the main limitations.
 We recommend that the State Energy Office:
 
 - **Prioritize mobile homes for energy audits in every climate.** Their use is high regardless of cooling demand, and their residents spend a larger share of income on energy [@drehobl2020], so year-round improvements such as insulation would matter most to them.
-- **Prioritize detached houses for cooling upgrades in hotter regions,** where they show the largest increase in kWh.
+- **Prioritize detached houses for efficient cooling in hotter regions,** such as cooling frequently used rooms when occupied. These homes show the largest increase in kWh.
 - **Include apartments in cooling programs in hot regions.** Their use rises by the largest percentage, and working with building owners can reach many units at once.
 - **Repeat this analysis with state-level data** before making funding decisions.
 
@@ -429,10 +431,6 @@ $$\begin{aligned}
 \end{aligned}$$
 
 where $\text{kWh}_i$ is the annual electricity use of household $i$ and $\text{CDD}_i$ is cooling degree days in thousands. $\text{Attached}_i$, $\text{Apartment}_i$, and $\text{Mobile}_i$ are dummy variables equal to 1 for that housing type and 0 otherwise, with detached houses as the reference level. The terms $x_{i8}$ to $x_{i,23}$ are the adjustment variables: floor area, household size, and dummy variables for income group, construction-year category, and heating fuel. These characteristics differ across housing types or climates and also affect electricity use, so leaving them out could confound the comparison.
-
-$\beta_1$ is the cooling-degree-day slope for detached houses. $\beta_2$ to $\beta_4$ are differences in the intercept, that is, housing-type differences at zero cooling degree days. $\beta_5$ to $\beta_7$ are the interaction terms: the difference between the slope for that housing type and the slope for detached houses. For example, the slope for apartments is $\beta_1 + \beta_6$. The interaction terms answer our research question directly.
-
-We fit the model with the `survey` package. Coefficients are estimated using the final survey weights, and standard errors come from the 60 jackknife replicate weights, so inference does not treat the households as a simple random sample. Tests and confidence intervals use a t distribution with `r fit$df.residual` degrees of freedom, which reflects the 60 replicate weights and the `r length(coef(fit))` coefficients.
 
 **Assumptions and assessment.** The model assumes linearity, independence of errors, normality of errors, and equal variance of errors. Independence is addressed through the survey design. We also check for multicollinearity and influential points. We first fit the model to electricity use in kWh and chose the scale of the outcome from its residuals, not from the distribution of the outcome. The residuals of that model fan out as the fitted values increase and are strongly right-skewed (@fig-diagnostics, left). After a log transformation the spread is even across the fitted values (@fig-diagnostics, right), so the final model uses log electricity use. A normal quantile plot of the final residuals follows the reference line except for a left tail from a small number of households with very low use (`r n_low_use` households used less than 1,000 kWh). With `r fmt(n_households)` households this has little effect on the estimates. Residuals plotted against cooling degree days within each housing type showed no strong curvature.
 
