@@ -24,25 +24,6 @@ execute:
 editor: visual
 ---
 
-```{=html}
-<!--
-==========================================================================
-HOW TO USE THIS FILE (notes in these markers never appear in the PDF)
-- Write only in your own sections (see "Owner" notes) to avoid GitHub
-  conflicts. Always `git pull` before you start and push when you finish.
-- Use the prepared objects: `recs` (cleaned data) and `recs_design`
-  (survey design). Do not re-read or re-clean the data.
-- Never use raw variable names (e.g., TYPEHUQ, KWH) in text, tables, or
-  figures. Say "housing type", "annual electricity use (kWh)", etc.
-- Cite sources with [@key], where `key` is the entry name in
-  references/references.bib (e.g., [@eia2024recs]). The reference list is built
-  automatically at the end.
-- Label figures `fig-...` and tables `tbl-...` and refer to them in the
-  text as @fig-... / @tbl-... so they are numbered automatically.
-==========================================================================
--->
-```
-
 ```{r}
 #| label: setup
 #| include: false
@@ -108,8 +89,6 @@ recs_design <- svrepdesign(
 ```{r}
 #| label: model
 #| include: false
-
-# Owner: Person 2 (Luel).
 
 # Step 1. Initial model on plain kWh. The scale of the outcome is chosen from
 # this model's residuals, not from the outcome histogram.
@@ -199,7 +178,7 @@ cdd_p95    <- round(quantile(recs$cdd_1000, 0.95) * 1000, -2)
 
 # Data Science Memo
 
-**To:** <!-- Owner: team. Stakeholder: a state official who decides which homes residential efficiency programs prioritize. --> Director of Residential Energy Efficiency Programs, State Energy Office\
+**To:** Director of Residential Energy Efficiency Programs, State Energy Office\
 **From:** Shahad Hatim Baalkhashir, Sneha Malakar, and Luel Hagos Beyene\
 **Date:** `r format(Sys.Date(), "%B %e, %Y")`\
 **Re:** How cooling demand and housing type relate to household electricity use
@@ -208,21 +187,11 @@ cdd_p95    <- round(quantile(recs$cdd_1000, 0.95) * 1000, -2)
 
 ## Executive Summary
 
-```{=html}
-<!--
-Owner: Person 3 (write last, once results are final).
-One or two paragraphs: the purpose of the analysis and the key results, in
-plain language for the stakeholder.
--->
-```
-
 Air conditioning is the largest use of electricity in U.S. homes. Using the 2020 Residential Energy Consumption Survey, we examined whether electricity use rises with cooling demand and whether this differs by housing type, after accounting for home size, household size, income, home age, and heating fuel.
 
 Each additional 1,000 cooling degree days goes with about `r one_dp(slope_pct[["Detached house"]])`% more electricity use in detached houses, the largest increase in kWh, and `r one_dp(slope_pct[["Apartment"]])`% more in apartments, the largest increase in percent. Mobile homes use a lot of electricity regardless of cooling need, and their use barely changes with cooling demand. We recommend prioritizing mobile homes for energy audits regardless of cooling need and detached houses for efficient cooling in hotter regions, and repeating this analysis with state-level data.
 
 ## Motivation
-
-<!-- Owner: Person 1 (Shahad). -->
 
 Air conditioning accounted for 19% of residential electricity consumption in 2020, making it the largest electricity end use in U.S. homes. Its use has grown as more Americans live in warmer climates and air conditioning has become more common in new homes [@eiaelectricityhomes]. Historical weather data also show an overall increase in cooling degree days, a measure of weather-related cooling demand, across the contiguous United States, particularly in recent decades [@epadegreedays]. Changes in summer electricity consumption per person tend to follow changes in cooling degree days [@eparesidential].
 
@@ -231,16 +200,6 @@ Electricity consumption also varies across housing types [@eiaelectricityhomes].
 State Energy Offices are responsible for planning and implementing energy programs that address their residents' needs [@doe2024sep]. Understanding how electricity consumption varies with cooling demand across housing types could help program directors decide which types of homes to prioritize for energy audits, which can identify whether improvements such as insulation or cooling-system upgrades are worthwhile. We examine whether the relationship between cooling degree days and annual household electricity consumption differs among detached houses, attached houses, apartments, and mobile homes, after accounting for other housing and household characteristics. The findings can serve as a national reference, with further state-specific analysis needed to inform local funding decisions.
 
 ## Key Findings
-
-```{=html}
-<!--
-Owner: Person 3 (figures and text), with Person 2 (coefficient interpretations).
-Results first, with figures and tables. Interpret coefficients in the context
-of the problem. No diagnostics or technical details here.
--->
-```
-
-<!-- Owner: Person 2 (Luel). Coefficient interpretations; Person 3 adds figures and the remaining text around this. -->
 
 Electricity use rises with cooling demand in three of the four housing types (@tbl-slopes). Comparing homes with the same floor area, household size, income, age, and heating fuel, each additional 1,000 cooling degree days goes with about `r one_dp(slope_pct[["Detached house"]])`% more annual electricity use in detached houses, `r one_dp(slope_pct[["Attached house"]])`% more in attached houses, and `r one_dp(slope_pct[["Apartment"]])`% more in apartments. For a typical home of each type, that is roughly `r slope_kwh[["Detached house"]]`, `r slope_kwh[["Attached house"]]`, and `r slope_kwh[["Apartment"]]` kWh a year. Apartments therefore show the largest percent increase, but detached houses show the largest increase in kWh, because a typical detached house uses about twice as much electricity as a typical apartment.
 
@@ -323,18 +282,9 @@ slopes |>
 
 ## Methods
 
-<!-- Owner: Person 2 (Luel). -->
-
 We used a linear regression model for the logarithm of annual electricity use. The model compares households that differ in cooling degree days while holding constant floor area, household size, income, the age of the home, and the main heating fuel. It also lets the association with cooling degree days differ for each housing type, which is what allows us to compare the four types. Modeling the logarithm means results are expressed as percent differences, which described the data better than differences in kWh (see the Technical Appendix). The model uses the survey weights, so the results describe all U.S. households rather than only the homes that were sampled. The results are associations observed in 2020 and should not be read as cause and effect.
 
 ## Recommendations and Limitations
-
-```{=html}
-<!--
-Owner: Person 3.
-Recommended next steps for the stakeholder, and the main limitations.
--->
-```
 
 We recommend that the State Energy Office:
 
@@ -350,8 +300,6 @@ These results are associations from 2020, a pandemic year when many people spent
 # Technical Appendix
 
 ## Data
-
-<!-- Owner: Person 1 (Shahad). -->
 
 ```{r}
 #| label: data-summary
@@ -420,8 +368,6 @@ Following EIA's guidance, we use the final survey weights to estimate population
 
 ## Models
 
-<!-- Owner: Person 2 (Luel). -->
-
 **Model.** Annual electricity use is a continuous outcome, so we use multiple linear regression. The final model is
 
 $$\begin{aligned}
@@ -470,13 +416,6 @@ coef_table |>
 ```
 
 ## Next Steps
-
-```{=html}
-<!--
-Owner: Person 3.
-Limitations we could not address and what we would do next.
--->
-```
 
 Our analysis has four main limitations. First, 2020 was the first year of the COVID-19 pandemic, when many people worked and studied from home, so the associations may differ in a typical year. Second, electricity use is partly estimated: EIA modeled use for the 13.7% of households without billing records [@eia2023ce], and some adjustment variables were imputed, so our standard errors do not reflect this extra uncertainty. Third, we could not measure thermostat settings, air conditioner use, or equipment and insulation efficiency, which may explain part of the differences between housing types, especially for mobile homes. Fourth, the results are associations, not causal effects, because households in hotter climates may differ in ways we did not measure.
 
